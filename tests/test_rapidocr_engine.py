@@ -171,9 +171,7 @@ def test_blank_text_is_discarded_without_losing_valid_regions() -> None:
 
 @pytest.mark.parametrize("score", ["bad", float("nan"), -0.01])
 def test_rejects_invalid_confidence_values(score: object) -> None:
-    result = _backend_result(
-        boxes=np.zeros((1, 4, 2)), texts=("EURUSD",), scores=(score,)
-    )
+    result = _backend_result(boxes=np.zeros((1, 4, 2)), texts=("EURUSD",), scores=(score,))
     with pytest.raises(OCREngineError, match="confidence"):
         RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
 
