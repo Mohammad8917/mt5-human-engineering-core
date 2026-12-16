@@ -9,8 +9,8 @@ repositories and their license notices remain authoritative.
 
 | Component | Exact distribution | Upstream source | License | Intended use |
 |---|---|---|---|---|
+| DXcam | `dxcam==0.3.0` | https://github.com/ra1nty/DXcam/tree/de356cb5a39f50645d495c522fabb03e984728e7 | MIT | Continuous Windows desktop capture using the Desktop Duplication API |
 | pywinauto | `pywinauto==0.6.9` | https://github.com/pywinauto/pywinauto/tree/0.6.9 | BSD-3-Clause | Native Windows UI interaction, application/window discovery, keyboard and mouse control |
-| MSS | `mss==10.2.0` | https://github.com/BoboTiG/python-mss/tree/v10.2.0 | MIT | Screen and monitor capture |
 | OpenCV Python | `opencv-python-headless==5.1.0.95` | https://github.com/opencv/opencv-python/tree/95 | Wrapper: MIT; OpenCV native library: Apache-2.0 | Image processing and computer vision; headless build avoids adding OpenCV GUI facilities |
 | RapidOCR | `rapidocr==3.10.1` | https://github.com/RapidAI/RapidOCR/tree/v3.10.1 | Apache-2.0 for source and models registered in upstream model registry; dictionaries/fonts are separately licensed | Text detection, orientation classification and recognition from screenshots |
 | ONNX Runtime | `onnxruntime==1.24.4` | https://github.com/microsoft/onnxruntime/tree/v1.24.4 | MIT | CPU inference engine for RapidOCR ONNX models |
@@ -18,8 +18,16 @@ repositories and their license notices remain authoritative.
 ## Compatibility and evidence status
 
 - The project targets CPython 3.11, 3.12, 3.13, and exactly 3.14.5 on Windows.
-- MSS 10.2.0 declares CPython 3.10+ and Python 3.14 support in its upstream
-  project metadata.
+- DXcam 0.3.0 is an upstream Beta release, not a production-maturity claim.
+  PyPI publishes Windows x86-64 wheels for CPython 3.11, 3.12, 3.13, and
+  3.14, with PyPI provenance attestations and Trusted Publishing. This supports
+  installation compatibility and artifact-origin verification, not proof of
+  capture correctness or reliability on this project's MT5 setup.
+- DXcam uses Windows desktop-capture APIs. Its continuous capture behavior,
+  target-FPS stability, resource usage, frame freshness, behavior with
+  occluded/minimized MT5 windows, multi-monitor handling, and shutdown/restart
+  behavior must be validated on controlled Windows systems before production
+  acceptance. CI import checks do not exercise a real desktop capture session.
 - OpenCV 5.1.0.95 publishes Windows x86-64 ABI3 wheels, including a wheel
   usable across the selected CPython versions. PyPI currently reports no
   provenance attestation for these release files; the generated uv lock must
@@ -51,15 +59,16 @@ repositories and their license notices remain authoritative.
   model downloads at test/runtime. This must be verified against the locked
   wheel contents and runtime behavior.
 - CI import smoke checks validate package availability only. A successful
-  dependency installation is not proof of OCR accuracy, bounding-box quality,
-  latency, memory behavior, or recognition on real MetaTrader 5 screenshots.
-  Those require dedicated, deterministic OCR evaluation and controlled
-  Windows desktop integration tests.
+  dependency installation is not proof of capture correctness, OCR accuracy,
+  bounding-box quality, latency, memory behavior, or recognition on real
+  MetaTrader 5 screenshots. Those require dedicated, deterministic evaluation
+  and controlled Windows desktop integration tests.
 
 ## License and redistribution notes
 
-- Preserve the complete BSD-3-Clause notice for pywinauto and the complete MIT
-  notice for MSS whenever their source or binary distributions are redistributed.
+- Preserve the complete MIT notice for DXcam and the complete BSD-3-Clause
+  notice for pywinauto whenever their source or binary distributions are
+  redistributed.
 - OpenCV's Python packaging scripts are MIT-licensed; OpenCV itself is
   Apache-2.0. The wheel also contains third-party binaries with their own
   notices. Review the upstream `LICENSE-3RD-PARTY.txt` and package contents
@@ -88,8 +97,9 @@ The project contract remains:
 
 ## Upstream references
 
+- DXcam 0.3.0 source and release: https://github.com/ra1nty/DXcam/tree/de356cb5a39f50645d495c522fabb03e984728e7
+- DXcam PyPI release and provenance: https://pypi.org/project/dxcam/0.3.0/
 - pywinauto 0.6.9 release: https://github.com/pywinauto/pywinauto/releases/tag/0.6.9
-- MSS 10.2.0 release: https://github.com/BoboTiG/python-mss/releases/tag/v10.2.0
 - OpenCV Python 5.1.0.95 release: https://github.com/opencv/opencv-python/releases/tag/95
 - OpenCV Python package licensing: https://github.com/opencv/opencv-python#licensing
 - RapidOCR 3.10.1 release: https://github.com/RapidAI/RapidOCR/releases/tag/v3.10.1
