@@ -23,7 +23,12 @@ class TextRegion:
 
     text: str
     confidence: float
-    polygon: tuple[tuple[float, float], tuple[float, float], tuple[float, float], tuple[float, float]]
+    polygon: tuple[
+        tuple[float, float],
+        tuple[float, float],
+        tuple[float, float],
+        tuple[float, float],
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +86,10 @@ class RapidOCREngine:
             regions = self._build_regions(boxes, texts, scores)
 
         elapsed_value = getattr(raw_result, "elapse", None)
-        elapsed = measured_elapsed if elapsed_value is None else self._validate_elapsed(elapsed_value)
+        if elapsed_value is None:
+            elapsed = measured_elapsed
+        else:
+            elapsed = self._validate_elapsed(elapsed_value)
 
         height, width = image.shape[:2]
         return OCRObservation(
