@@ -242,16 +242,12 @@ class EvidenceStore:
             try:
                 payload = path.read_bytes()
             except OSError as exc:
-                raise EvidenceError(
-                    f"evidence file is unavailable: {evidence_id}"
-                ) from exc
+                raise EvidenceError(f"evidence file is unavailable: {evidence_id}") from exc
             if len(payload) != row["size_bytes"]:
                 raise EvidenceError(f"evidence size mismatch: {evidence_id}")
             if hashlib.sha256(payload).hexdigest() != row["sha256"]:
                 raise EvidenceError(f"evidence SHA-256 mismatch: {evidence_id}")
-            decoded = cv2.imdecode(
-                np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR
-            )
+            decoded = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR)
             if decoded is None:
                 raise EvidenceError(f"evidence image cannot be decoded: {evidence_id}")
             return decoded
