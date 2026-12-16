@@ -31,6 +31,25 @@ Upstream references:
   place or modify orders, or bypass human confirmation.
 - No MT5 Python API or MQL5 bridge is introduced.
 
+## Project adapter contract
+
+`src/mt5_human_engineering_core/ocr.py` is a narrow integration adapter over
+the pinned upstream RapidOCR package; it does not reimplement detection or
+recognition. It accepts only non-empty uint8 BGR NumPy images and returns
+immutable observations containing text, confidence, quadrilateral coordinates,
+image dimensions, and elapsed time.
+
+The adapter validates collection alignment, box shape and finite coordinates,
+confidence bounds, and elapsed-time validity. Empty detections are represented
+as an empty observation. Calls through one engine instance are serialized to
+avoid assuming concurrent inference safety from the upstream backend. Invalid
+inputs fail before inference; malformed backend output raises
+`OCREngineError`.
+
+NumPy is declared as a direct, exact runtime dependency because the public
+adapter contract accepts and validates NumPy arrays. This adapter is
+observation-only: it has no desktop input, window-control, or trading API.
+
 ## Current automated verification
 
 `tests/test_rapidocr_engine.py` creates a deterministic high-contrast image
