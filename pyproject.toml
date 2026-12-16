@@ -18,6 +18,12 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 
+dependencies = [
+  "mss==10.2.0",
+  "opencv-python-headless==5.1.0.95",
+  "pywinauto==0.6.9",
+]
+
 [project.optional-dependencies]
 dev = [
   "build>=1.2",

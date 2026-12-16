@@ -63,6 +63,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install locked project and development dependencies
         run: uv sync --locked --extra dev
+      - name: Upstream dependency import smoke test
+        run: uv run --locked python -c "from pywinauto import Application; from mss import MSS; import cv2; print('pywinauto:', Application.__module__); print('mss:', MSS.__module__); print('opencv:', cv2.__version__)"
       - name: Ruff lint
         run: uv run --locked ruff check .
       - name: Ruff format check
