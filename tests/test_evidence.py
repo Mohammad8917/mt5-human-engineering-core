@@ -345,3 +345,96 @@ def test_startup_fails_when_deleting_record_has_no_file(tmp_path) -> None:
         )
     with pytest.raises(EvidenceError, match="neither source nor trash"):
         EvidenceStore(tmp_path)
+
+
+def test_validate_image_rejects_non_array_type() -> None:
+    with pytest.raises(TypeError, match="NumPy ndarray"):
+        EvidenceStore._validate_image("not an ndarray")  # type: ignore[arg-type]
+
+
+def test_read_missing_record_fails_closed(tmp_path) -> None:
+    with pytest.raises(KeyError, match="missing"):
+        EvidenceStore(tmp_path).read("missing")
+
+
+def test_cleanup_skips_candidate_that_changes_state_before_claim(tmp_path) -> None:
+    import sqlite3
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
+    with sqlite3.connect(tmp_path / "evidence.sqlite3") as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER suppress_cleanup_claim
+            BEFORE UPDATE OF state ON evidence
+            WHEN OLD.evidence_id = ? AND NEW.state = 'deleting'
+            BEGIN
+                SELECT RAISE(IGNORE);
+            END
+            """,
+            (record.evidence_id,),
+        )
+
+    result = store.cleanup_expired(max_age_seconds=1.0, now=10.0, dry_run=False)
+
+    assert result.candidate_ids == (record.evidence_id,)
+    assert result.deleted_ids == ()
+    assert store.get_record(record.evidence_id).evidence_id == record.evidence_id
+    assert (tmp_path / record.relative_path).is_file()
+
+
+def test_cleanup_restores_source_after_move_then_failure(tmp_path, monkeypatch) -> None:
+    import mt5_human_engineering_core.evidence as evidence_module
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
+    source = tmp_path / record.relative_path
+    trash = tmp_path / ".trash" / f"{record.evidence_id}.png"
+    real_replace = evidence_module.os.replace
+    failed = False
+
+    def move_then_fail(origin, destination) -> None:
+        nonlocal failed
+        real_replace(origin, destination)
+        if destination == trash and not failed:
+            failed = True
+            raise OSError("failure after moving evidence to trash")
+
+    monkeypatch.setattr(evidence_module.os, "replace", move_then_fail)
+
+    with pytest.raises(OSError, match="after moving"):
+        store.cleanup_expired(max_age_seconds=1.0, now=10.0, dry_run=False)
+
+    assert failed
+    assert source.is_file()
+    assert not trash.exists()
+    assert store.get_record(record.evidence_id).evidence_id == record.evidence_id
+
+
+def test_cleanup_preserves_trash_after_index_deletion_and_recovers_orphan(
+    tmp_path, monkeypatch
+) -> None:
+    from pathlib import Path
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
+    trash = tmp_path / ".trash" / f"{record.evidence_id}.png"
+    original_unlink = Path.unlink
+
+    def fail_trash_unlink(path, *args, **kwargs) -> None:
+        if path == trash:
+            raise OSError("trash unlink interrupted")
+        original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail_trash_unlink)
+
+    with pytest.raises(OSError, match="trash unlink interrupted"):
+        store.cleanup_expired(max_age_seconds=1.0, now=10.0, dry_run=False)
+
+    assert trash.is_file()
+    with pytest.raises(KeyError):
+        store.get_record(record.evidence_id)
+
+    monkeypatch.setattr(Path, "unlink", original_unlink)
+    EvidenceStore(tmp_path)
+    assert not trash.exists()
