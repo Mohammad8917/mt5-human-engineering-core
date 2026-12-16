@@ -97,6 +97,13 @@ def test_cleanup_rejects_invalid_retention_age(tmp_path, age: float) -> None:
         store.cleanup_expired(max_age_seconds=age)
 
 
+@pytest.mark.parametrize("dry_run", [None, 0, 1, "false"])
+def test_cleanup_rejects_non_boolean_dry_run(tmp_path, dry_run: object) -> None:
+    store = EvidenceStore(tmp_path)
+    with pytest.raises(TypeError, match="dry_run"):
+        store.cleanup_expired(max_age_seconds=1.0, dry_run=dry_run)  # type: ignore[arg-type]
+
+
 def test_store_rejects_path_traversal_in_tampered_index(tmp_path) -> None:
     import sqlite3
 
