@@ -169,3 +169,72 @@ def test_dxcam_adapter_rejects_invalid_camera_result() -> None:
     with pytest.raises(CaptureError, match="non-array"):
         source.read()
     source.release()
+
+
+@pytest.mark.parametrize("capacity", [0, -1, True, 1.5])
+def test_buffer_rejects_invalid_capacity(capacity: object) -> None:
+    with pytest.raises(ValueError, match="capacity"):
+        FrameBuffer(capacity=capacity)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [np.zeros((0, 4, 3), dtype=np.uint8), np.zeros((4, 0, 3), dtype=np.uint8)],
+)
+def test_buffer_rejects_empty_frame_dimensions(invalid: np.ndarray) -> None:
+    with pytest.raises(ValueError, match="dimensions"):
+        FrameBuffer().push(invalid, 1.0)
+
+
+@pytest.mark.parametrize("timestamp", [True, "1", float("-inf")])
+def test_buffer_rejects_non_numeric_or_boolean_timestamp(timestamp: object) -> None:
+    with pytest.raises(ValueError, match="timestamp"):
+        FrameBuffer().push(frame(), timestamp)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"target_fps": 0}, "target_fps"),
+        ({"target_fps": True}, "target_fps"),
+        ({"max_buffer_len": 1}, "max_buffer_len"),
+        ({"max_buffer_len": False}, "max_buffer_len"),
+    ],
+)
+def test_dxcam_constructor_rejects_invalid_configuration(
+    kwargs: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        DXcamCapture(camera_factory=lambda **_: FakeCamera(), **kwargs)  # type: ignore[arg-type]
+
+
+def test_dxcam_rejects_second_start_and_invalid_frame_pairs() -> None:
+    camera = FakeCamera()
+    source = DXcamCapture(camera_factory=lambda **_: camera)  # type: ignore[arg-type]
+    source.start()
+    with pytest.raises(CaptureError, match="already running"):
+        source.start()
+    for result in (("bad",), (frame(), True), (frame(), float("nan"))):
+        camera.result = result
+        with pytest.raises(CaptureError):
+            source.read()
+    source.release()
+
+
+def test_dxcam_returns_none_when_camera_has_no_new_frame() -> None:
+    camera = FakeCamera()
+    source = DXcamCapture(camera_factory=lambda **_: camera)  # type: ignore[arg-type]
+    source.start()
+    assert source.read() is None
+    source.release()
+
+
+def test_dxcam_context_manager_starts_and_releases_camera() -> None:
+    camera = FakeCamera()
+    source = DXcamCapture(camera_factory=lambda **_: camera)  # type: ignore[arg-type]
+    with source as active:
+        assert active is source
+        assert camera.start_kwargs is not None
+    assert camera.released
+    with pytest.raises(CaptureError, match="released"):
+        source.read()
