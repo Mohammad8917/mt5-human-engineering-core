@@ -364,7 +364,7 @@ def test_cleanup_skips_candidate_that_changes_state_before_claim(tmp_path) -> No
     record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
     with sqlite3.connect(tmp_path / "evidence.sqlite3") as connection:
         connection.execute(
-            """
+            f"""
             CREATE TRIGGER suppress_cleanup_claim
             BEFORE UPDATE OF state ON evidence
             WHEN OLD.evidence_id = '{record.evidence_id}' AND NEW.state = 'deleting'
