@@ -6,10 +6,12 @@ Only unpinned, unlinked temporary captures are eligible for age-based cleanup.
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
 import os
 import sqlite3
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite
@@ -75,8 +77,17 @@ class EvidenceStore:
         connection.execute("PRAGMA synchronous = FULL")
         return connection
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.execute(
                 """
@@ -354,12 +365,14 @@ class EvidenceStore:
                         "DELETE FROM evidence WHERE evidence_id = ? AND state = 'deleting'",
                         (evidence_id,),
                     )
+                    connection.commit()
                     trash.unlink(missing_ok=True)
                 elif source.exists():
                     connection.execute(
                         "UPDATE evidence SET state = 'active' WHERE evidence_id = ?",
                         (evidence_id,),
                     )
+                    connection.commit()
                 else:
                     raise EvidenceError(
                         f"interrupted deletion has neither source nor trash file: {evidence_id}"
