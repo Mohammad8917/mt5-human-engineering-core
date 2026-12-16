@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from math import isfinite
 from threading import RLock
 from time import perf_counter
-from typing import Any, Protocol
+from typing import Any, Protocol, SupportsFloat, cast
 
 import numpy as np
 from rapidocr import RapidOCR
@@ -54,7 +54,9 @@ class RapidOCREngine:
     """
 
     def __init__(self, backend: _OCRBackend | None = None) -> None:
-        self._backend: _OCRBackend = backend if backend is not None else RapidOCR()
+        self._backend: _OCRBackend = (
+            backend if backend is not None else cast(_OCRBackend, RapidOCR())
+        )
         self._lock = RLock()
 
     def recognize(self, image: np.ndarray[Any, Any]) -> OCRObservation:
@@ -143,7 +145,7 @@ class RapidOCREngine:
                 continue
 
             try:
-                confidence = float(raw_score)
+                confidence = float(cast(SupportsFloat, raw_score))
             except (TypeError, ValueError) as exc:
                 raise OCREngineError("RapidOCR returned a non-numeric confidence") from exc
             if not isfinite(confidence) or not 0.0 <= confidence <= 1.0:
@@ -163,7 +165,7 @@ class RapidOCREngine:
     @staticmethod
     def _validate_elapsed(value: object) -> float:
         try:
-            elapsed = float(value)
+            elapsed = float(cast(SupportsFloat, value))
         except (TypeError, ValueError) as exc:
             raise OCREngineError("RapidOCR returned an invalid elapsed time") from exc
         if not isfinite(elapsed) or elapsed < 0.0:
