@@ -97,3 +97,47 @@ def test_cleanup_rejects_invalid_retention_age(tmp_path, age: float) -> None:
     store = EvidenceStore(tmp_path)
     with pytest.raises(ValueError, match="max_age_seconds"):
         store.cleanup_expired(max_age_seconds=age)
+
+
+def test_store_rejects_path_traversal_in_tampered_index(tmp_path) -> None:
+    import sqlite3
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.INCIDENT, captured_at=100.0)
+    connection = sqlite3.connect(tmp_path / "evidence.sqlite3")
+    try:
+        connection.execute(
+            "UPDATE evidence SET relative_path = ? WHERE evidence_id = ?",
+            ("../../outside.png", record.evidence_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    with pytest.raises(EvidenceError, match="unsafe evidence path"):
+        store.read(record.evidence_id)
+
+
+def test_store_recovers_interrupted_cleanup_after_atomic_rename(tmp_path) -> None:
+    import os
+    import sqlite3
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=10.0)
+    source = tmp_path / record.relative_path
+    trash = tmp_path / ".trash" / f"{record.evidence_id}.png"
+    os.replace(source, trash)
+    connection = sqlite3.connect(tmp_path / "evidence.sqlite3")
+    try:
+        connection.execute(
+            "UPDATE evidence SET state = 'deleting' WHERE evidence_id = ?",
+            (record.evidence_id,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    recovered = EvidenceStore(tmp_path)
+    with pytest.raises(KeyError):
+        recovered.get_record(record.evidence_id)
+    assert not trash.exists()
