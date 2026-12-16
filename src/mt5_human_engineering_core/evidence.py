@@ -198,6 +198,12 @@ class EvidenceStore:
                 kind, kind is EvidenceKind.PINNED
             )
 
+    def _record_path(self, evidence_id: str, relative_path: str) -> Path:
+        expected = f"evidence/{evidence_id}.png"
+        if relative_path != expected:
+            raise EvidenceError(f"unsafe evidence path in index: {evidence_id}")
+        return self._evidence_dir / f"{evidence_id}.png"
+
     def get_record(self, evidence_id: str) -> EvidenceRecord:
         with self._lock, self._connect() as connection:
             row = connection.execute(
@@ -206,6 +212,7 @@ class EvidenceStore:
             ).fetchone()
         if row is None:
             raise KeyError(evidence_id)
+        self._record_path(row["evidence_id"], row["relative_path"])
         return EvidenceRecord(
             row["evidence_id"],
             row["relative_path"],
@@ -219,7 +226,7 @@ class EvidenceStore:
     def read(self, evidence_id: str) -> np.ndarray:
         """Read and verify a stored PNG; integrity mismatch fails closed."""
         record = self.get_record(evidence_id)
-        path = self._root / record.relative_path
+        path = self._record_path(record.evidence_id, record.relative_path)
         try:
             payload = path.read_bytes()
         except OSError as exc:
@@ -308,7 +315,7 @@ class EvidenceStore:
             deleted: list[str] = []
             for row in rows:
                 evidence_id = row["evidence_id"]
-                source = self._root / row["relative_path"]
+                source = self._record_path(evidence_id, row["relative_path"])
                 trash = self._trash_dir / f"{evidence_id}.png"
                 with self._connect() as connection:
                     connection.execute("BEGIN IMMEDIATE")
