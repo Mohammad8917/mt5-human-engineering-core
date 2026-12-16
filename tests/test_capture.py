@@ -255,3 +255,8 @@ def test_dxcam_uses_default_factory_when_none_is_injected(monkeypatch) -> None:
     source = DXcamCapture()
     assert calls == [{"output_color": "BGR", "max_buffer_len": 8}]
     source.release()
+
+
+def test_buffer_rejects_non_array_frame_type() -> None:
+    with pytest.raises(TypeError, match="NumPy ndarray"):
+        FrameBuffer().push("not an ndarray", 1.0)  # type: ignore[arg-type]
