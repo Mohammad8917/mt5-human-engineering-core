@@ -194,8 +194,13 @@ class EvidenceStore:
                 # file for recovery; never delete potentially valuable evidence.
                 raise
             return EvidenceRecord(
-                evidence_id, relative_path, digest, len(payload), timestamp,
-                kind, kind is EvidenceKind.PINNED
+                evidence_id,
+                relative_path,
+                digest,
+                len(payload),
+                timestamp,
+                kind,
+                kind is EvidenceKind.PINNED,
             )
 
     def _record_path(self, evidence_id: str, relative_path: str) -> Path:
