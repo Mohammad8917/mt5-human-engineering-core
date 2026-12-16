@@ -367,12 +367,11 @@ def test_cleanup_skips_candidate_that_changes_state_before_claim(tmp_path) -> No
             """
             CREATE TRIGGER suppress_cleanup_claim
             BEFORE UPDATE OF state ON evidence
-            WHEN OLD.evidence_id = ? AND NEW.state = 'deleting'
+            WHEN OLD.evidence_id = '{record.evidence_id}' AND NEW.state = 'deleting'
             BEGIN
                 SELECT RAISE(IGNORE);
             END
-            """,
-            (record.evidence_id,),
+            """
         )
 
     result = store.cleanup_expired(max_age_seconds=1.0, now=10.0, dry_run=False)
