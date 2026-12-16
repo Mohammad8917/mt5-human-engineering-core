@@ -187,3 +187,8 @@ def test_rejects_invalid_backend_elapsed_time(elapsed: object) -> None:
     result = _backend_result(boxes=None, texts=None, scores=None, elapsed=elapsed)
     with pytest.raises(OCREngineError, match="elapsed"):
         RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
+
+
+def test_rejects_non_array_image_type() -> None:
+    with pytest.raises(TypeError, match="NumPy ndarray"):
+        RapidOCREngine(backend=_StubBackend(object())).recognize("not an ndarray")  # type: ignore[arg-type]
