@@ -20,6 +20,7 @@ classifiers = [
 
 dependencies = [
   "mss==10.2.0",
+  "numpy==2.4.6",
   "onnxruntime==1.24.4",
   "opencv-python-headless==5.1.0.95",
   "pywinauto==0.6.9",
