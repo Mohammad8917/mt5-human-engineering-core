@@ -52,10 +52,15 @@ regardless of age. A temporary record is also excluded while pinned or linked
 to an owner such as a report or operation.
 
 `cleanup_expired` is dry-run by default. Destructive cleanup requires an
-explicit `dry_run=False` call. Deletion uses a database state transition and
-same-volume rename into a private trash directory; interrupted deletions are
-reconciled on the next store initialization. Evidence reads verify both the
-recorded byte length and SHA-256 before decoding.
+explicit `dry_run=False` call. Link creation acquires a SQLite `BEGIN IMMEDIATE`
+write reservation before checking that a record is active; cleanup uses the
+same serialization point and rechecks pin/link state when marking a record for
+deletion. Evidence reads also hold a write reservation while verifying and
+decoding the file, preventing another store instance from moving it to trash
+mid-read. Deletion uses a database state transition and same-volume rename
+into a private trash directory; interrupted deletions are reconciled on the
+next store initialization. Evidence reads verify both the recorded byte
+length and SHA-256 before decoding.
 
 This first retention implementation is age-based. A disk-quota policy,
 orphan-file reconciliation for a crash between image rename and database
