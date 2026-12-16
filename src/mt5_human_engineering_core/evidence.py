@@ -170,7 +170,7 @@ class EvidenceStore:
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(temporary, target)
-                with self._connect() as connection:
+                with self._connection() as connection:
                     connection.execute(
                         """
                         INSERT INTO evidence(
@@ -205,7 +205,7 @@ class EvidenceStore:
         return self._evidence_dir / f"{evidence_id}.png"
 
     def get_record(self, evidence_id: str) -> EvidenceRecord:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             row = connection.execute(
                 "SELECT * FROM evidence WHERE evidence_id = ? AND state = 'active'",
                 (evidence_id,),
@@ -241,7 +241,7 @@ class EvidenceStore:
         return decoded
 
     def pin(self, evidence_id: str) -> None:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             cursor = connection.execute(
                 "UPDATE evidence SET pinned = 1 WHERE evidence_id = ? AND state = 'active'",
                 (evidence_id,),
@@ -253,7 +253,7 @@ class EvidenceStore:
         """Protect evidence while a report, operation, or incident references it."""
         if not owner_type.strip() or not owner_id.strip():
             raise ValueError("owner_type and owner_id must be non-empty")
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             row = connection.execute(
                 "SELECT state FROM evidence WHERE evidence_id = ?", (evidence_id,)
             ).fetchone()
@@ -266,7 +266,7 @@ class EvidenceStore:
             )
 
     def unlink(self, evidence_id: str, *, owner_type: str, owner_id: str) -> None:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             connection.execute(
                 "DELETE FROM evidence_links WHERE evidence_id = ? "
                 "AND owner_type = ? AND owner_id = ?",
@@ -291,7 +291,7 @@ class EvidenceStore:
         current = self._validate_time(time.time() if now is None else now)
         cutoff = current - age
         with self._lock:
-            with self._connect() as connection:
+            with self._connection() as connection:
                 rows = connection.execute(
                     """
                     SELECT e.evidence_id, e.relative_path
@@ -317,7 +317,7 @@ class EvidenceStore:
                 evidence_id = row["evidence_id"]
                 source = self._record_path(evidence_id, row["relative_path"])
                 trash = self._trash_dir / f"{evidence_id}.png"
-                with self._connect() as connection:
+                with self._connection() as connection:
                     connection.execute("BEGIN IMMEDIATE")
                     cursor = connection.execute(
                         """
@@ -335,37 +335,40 @@ class EvidenceStore:
                         connection.rollback()
                         continue
                     connection.commit()
+                index_deleted = False
                 try:
                     os.replace(source, trash)
-                    with self._connect() as connection:
+                    with self._connection() as connection:
                         connection.execute(
                             "DELETE FROM evidence WHERE evidence_id = ? AND state = 'deleting'",
                             (evidence_id,),
                         )
+                    index_deleted = True
                     trash.unlink(missing_ok=True)
                     deleted.append(evidence_id)
                 except Exception:
-                    # Restore the active file if the database still retains it.
-                    if trash.exists() and not source.exists():
-                        os.replace(trash, source)
-                    with self._connect() as connection:
-                        connection.execute(
-                            "UPDATE evidence SET state = 'active' "
-                            "WHERE evidence_id = ? AND state = 'deleting'",
-                            (evidence_id,),
-                        )
+                    # Once the row is deleted, leave trash for startup recovery.
+                    if not index_deleted:
+                        if trash.exists() and not source.exists():
+                            os.replace(trash, source)
+                        with self._connection() as connection:
+                            connection.execute(
+                                "UPDATE evidence SET state = 'active' "
+                                "WHERE evidence_id = ? AND state = 'deleting'",
+                                (evidence_id,),
+                            )
                     raise
             return CleanupResult(candidates, tuple(deleted))
 
     def _recover_deletions(self) -> None:
         """Complete interrupted deletions or restore their original files."""
-        with self._lock, self._connect() as connection:
+        with self._lock, self._connection() as connection:
             rows = connection.execute(
                 "SELECT evidence_id, relative_path FROM evidence WHERE state = 'deleting'"
             ).fetchall()
             for row in rows:
                 evidence_id = row["evidence_id"]
-                source = self._root / row["relative_path"]
+                source = self._record_path(evidence_id, row["relative_path"])
                 trash = self._trash_dir / f"{evidence_id}.png"
                 if trash.exists():
                     connection.execute(
