@@ -72,6 +72,13 @@ jobs:
       - name: MyPy
         run: uv run --locked mypy
       - name: Tests with branch coverage
-        run: uv run --locked pytest --cov=mt5_human_engineering_core --cov-branch --cov-report=term-missing
+        run: uv run --locked pytest --cov=mt5_human_engineering_core --cov-branch --cov-report=term-missing --cov-report=json:coverage.json
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.python-version }}-${{ github.sha }}
+          path: coverage.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Build distribution
         run: uv build
