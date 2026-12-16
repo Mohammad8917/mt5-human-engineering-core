@@ -6,12 +6,12 @@ Only unpinned, unlinked temporary captures are eligible for age-based cleanup.
 from __future__ import annotations
 
 import hashlib
-from contextlib import contextmanager
 import os
 import sqlite3
 import time
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from math import isfinite
