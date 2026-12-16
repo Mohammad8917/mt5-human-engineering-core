@@ -12,6 +12,8 @@ repositories and their license notices remain authoritative.
 | pywinauto | `pywinauto==0.6.9` | https://github.com/pywinauto/pywinauto/tree/0.6.9 | BSD-3-Clause | Native Windows UI interaction, application/window discovery, keyboard and mouse control |
 | MSS | `mss==10.2.0` | https://github.com/BoboTiG/python-mss/tree/v10.2.0 | MIT | Screen and monitor capture |
 | OpenCV Python | `opencv-python-headless==5.1.0.95` | https://github.com/opencv/opencv-python/tree/95 | Wrapper: MIT; OpenCV native library: Apache-2.0 | Image processing and computer vision; headless build avoids adding OpenCV GUI facilities |
+| RapidOCR | `rapidocr==3.10.1` | https://github.com/RapidAI/RapidOCR/tree/v3.10.1 | Apache-2.0 for source and models registered in upstream model registry; dictionaries/fonts are separately licensed | Text detection, orientation classification and recognition from screenshots |
+| ONNX Runtime | `onnxruntime==1.24.4` | https://github.com/microsoft/onnxruntime/tree/v1.24.4 | MIT | CPU inference engine for RapidOCR ONNX models |
 
 ## Compatibility and evidence status
 
@@ -28,9 +30,31 @@ repositories and their license notices remain authoritative.
   CI matrix is a compatibility gate, not proof of full GUI behavior. The
   upstream 1.0.0b1 is a prerelease and is deliberately not selected as the
   production dependency.
-- CI import smoke checks validate package availability only. Real interaction
-  with supported Windows controls and the target MetaTrader 5 terminal still
-  requires dedicated integration tests on a controlled Windows desktop.
+- RapidOCR 3.10.1 publishes a universal Python wheel and declares a broad
+  Python range, but its classifiers stop at Python 3.13. ONNX Runtime 1.24.4
+  publishes Windows x86-64 wheels for CPython 3.11 through 3.14. These facts
+  support a compatibility candidate, not a claim of verified Python 3.14.5
+  behavior. The Windows CI matrix must pass before compatibility is accepted.
+- PyPI reports no provenance attestation for RapidOCR 3.10.1 or ONNX Runtime
+  1.24.4. Exact artifact hashes in uv.lock improve integrity and repeatability,
+  but do not prove the build or publishing origin. This residual supply-chain
+  risk remains open and must not be described as resolved.
+- RapidOCR's upstream model-license notice covers model artifacts registered
+  in its default model registry under Apache-2.0. It explicitly excludes
+  dictionaries, fonts, third-party sample images, inference runtimes, and
+  unrelated assets; these require their own license review. This project uses
+  the default bundled ONNX models only and must not silently add unreviewed
+  language dictionaries, fonts, or alternative models.
+- RapidOCR 3.10 lazily loads models on first inference. The package wheel
+  bundles the default small detection, orientation-classification, and
+  recognition models, so the intended default inference path does not require
+  model downloads at test/runtime. This must be verified against the locked
+  wheel contents and runtime behavior.
+- CI import smoke checks validate package availability only. A successful
+  dependency installation is not proof of OCR accuracy, bounding-box quality,
+  latency, memory behavior, or recognition on real MetaTrader 5 screenshots.
+  Those require dedicated, deterministic OCR evaluation and controlled
+  Windows desktop integration tests.
 
 ## License and redistribution notes
 
@@ -40,6 +64,11 @@ repositories and their license notices remain authoritative.
   Apache-2.0. The wheel also contains third-party binaries with their own
   notices. Review the upstream `LICENSE-3RD-PARTY.txt` and package contents
   before redistributing a bundled application.
+- RapidOCR's upstream source license is Apache-2.0. Retain the license and
+  applicable copyright/NOTICE material when redistributing its code or models.
+  Do not assume its dictionary/font assets inherit the model license.
+- ONNX Runtime is MIT-licensed. Preserve its license notice when redistributing
+  its binaries.
 - Exact dependency pins and uv lock hashes improve repeatability; they do not
   replace vulnerability review, artifact provenance verification, or license
   review of transitive dependencies.
@@ -63,3 +92,6 @@ The project contract remains:
 - MSS 10.2.0 release: https://github.com/BoboTiG/python-mss/releases/tag/v10.2.0
 - OpenCV Python 5.1.0.95 release: https://github.com/opencv/opencv-python/releases/tag/95
 - OpenCV Python package licensing: https://github.com/opencv/opencv-python#licensing
+- RapidOCR 3.10.1 release: https://github.com/RapidAI/RapidOCR/releases/tag/v3.10.1
+- RapidOCR model licensing and attribution: https://github.com/RapidAI/RapidOCR/blob/v3.10.1/python/MODEL_LICENSES.md
+- ONNX Runtime 1.24.4 release: https://github.com/microsoft/onnxruntime/releases/tag/v1.24.4
