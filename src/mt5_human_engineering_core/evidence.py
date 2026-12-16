@@ -290,7 +290,11 @@ class EvidenceStore:
         Dry-run is the default. Deletion uses a recoverable rename-to-trash
         protocol so a process interruption cannot silently erase the index.
         """
-        if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, (int, float)):
+        if not isinstance(dry_run, bool):
+            raise TypeError("dry_run must be a bool")
+        if isinstance(max_age_seconds, bool) or not isinstance(
+            max_age_seconds, (int, float)
+        ):
             raise ValueError("max_age_seconds must be finite and positive")
         age = float(max_age_seconds)
         if not isfinite(age) or age <= 0:
