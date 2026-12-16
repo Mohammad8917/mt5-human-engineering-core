@@ -71,7 +71,7 @@ jobs:
         run: uv run --locked ruff format --check .
       - name: MyPy
         run: uv run --locked mypy
-      - name: Tests
-        run: uv run --locked pytest
+      - name: Tests with branch coverage
+        run: uv run --locked pytest --cov=mt5_human_engineering_core --cov-branch --cov-report=term-missing
       - name: Build distribution
         run: uv build
