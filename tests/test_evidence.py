@@ -146,3 +146,42 @@ def test_store_recovers_interrupted_cleanup_after_atomic_rename(tmp_path) -> Non
     with pytest.raises(KeyError):
         recovered.get_record(record.evidence_id)
     assert not trash.exists()
+
+
+def test_link_is_serialized_against_cleanup_across_store_instances(tmp_path) -> None:
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from time import sleep
+
+    first = EvidenceStore(tmp_path)
+    second = EvidenceStore(tmp_path)
+    record = first.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=10.0)
+    connection = sqlite3.connect(tmp_path / "evidence.sqlite3", timeout=10.0)
+    connection.execute("BEGIN IMMEDIATE")
+    started = Event()
+
+    def create_link() -> None:
+        started.set()
+        second.link(record.evidence_id, owner_type="report", owner_id="racing-report")
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(create_link)
+            assert started.wait(timeout=2.0)
+            # Let the worker reach its SQLite transaction while this connection
+            # owns the write reservation. A correct BEGIN IMMEDIATE must wait.
+            sleep(0.05)
+            connection.execute(
+                "UPDATE evidence SET state = 'deleting' WHERE evidence_id = ?",
+                (record.evidence_id,),
+            )
+            connection.commit()
+            with pytest.raises(KeyError):
+                future.result(timeout=5.0)
+    finally:
+        connection.close()
+
+    assert first.cleanup_expired(
+        max_age_seconds=50.0, now=100.0, dry_run=True
+    ).candidate_ids == (record.evidence_id,)
