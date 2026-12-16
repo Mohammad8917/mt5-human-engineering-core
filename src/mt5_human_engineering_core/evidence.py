@@ -290,9 +290,13 @@ class EvidenceStore:
         Dry-run is the default. Deletion uses a recoverable rename-to-trash
         protocol so a process interruption cannot silently erase the index.
         """
-        age = self._validate_time(max_age_seconds)
-        if age <= 0:
-            raise ValueError("max_age_seconds must be positive")
+        if isinstance(max_age_seconds, bool) or not isinstance(
+            max_age_seconds, (int, float)
+        ):
+            raise ValueError("max_age_seconds must be finite and positive")
+        age = float(max_age_seconds)
+        if not isfinite(age) or age <= 0:
+            raise ValueError("max_age_seconds must be finite and positive")
         current = self._validate_time(time.time() if now is None else now)
         cutoff = current - age
         with self._lock:
