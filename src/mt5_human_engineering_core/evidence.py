@@ -292,9 +292,7 @@ class EvidenceStore:
         """
         if not isinstance(dry_run, bool):
             raise TypeError("dry_run must be a bool")
-        if isinstance(max_age_seconds, bool) or not isinstance(
-            max_age_seconds, (int, float)
-        ):
+        if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, (int, float)):
             raise ValueError("max_age_seconds must be finite and positive")
         age = float(max_age_seconds)
         if not isfinite(age) or age <= 0:
