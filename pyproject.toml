@@ -20,8 +20,10 @@ classifiers = [
 
 dependencies = [
   "mss==10.2.0",
+  "onnxruntime==1.24.4",
   "opencv-python-headless==5.1.0.95",
   "pywinauto==0.6.9",
+  "rapidocr==3.10.1",
 ]
 
 [project.optional-dependencies]
