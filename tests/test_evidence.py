@@ -197,3 +197,149 @@ def test_link_is_serialized_against_cleanup_across_store_instances(tmp_path) -> 
 
     assert row == ("deleting",)
     assert links == (0,)
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        np.zeros((12, 12), dtype=np.uint8),
+        np.zeros((12, 12, 4), dtype=np.uint8),
+        np.zeros((0, 12, 3), dtype=np.uint8),
+    ],
+)
+def test_save_rejects_invalid_image_shape(invalid: np.ndarray, tmp_path) -> None:
+    with pytest.raises(ValueError, match="image"):
+        EvidenceStore(tmp_path).save(invalid, kind=EvidenceKind.INCIDENT)
+
+
+@pytest.mark.parametrize("captured_at", [True, -1.0, float("inf"), float("nan"), "100"])
+def test_save_rejects_invalid_capture_timestamp(tmp_path, captured_at: object) -> None:
+    with pytest.raises(ValueError, match="captured_at"):
+        EvidenceStore(tmp_path).save(
+            image(), kind=EvidenceKind.INCIDENT, captured_at=captured_at  # type: ignore[arg-type]
+        )
+
+
+def test_save_rejects_unknown_evidence_kind(tmp_path) -> None:
+    with pytest.raises(TypeError, match="EvidenceKind"):
+        EvidenceStore(tmp_path).save(image(), kind="incident")  # type: ignore[arg-type]
+
+
+def test_save_fails_closed_when_png_encoding_fails(tmp_path, monkeypatch) -> None:
+    import mt5_human_engineering_core.evidence as evidence_module
+
+    monkeypatch.setattr(evidence_module.cv2, "imencode", lambda *_: (False, None))
+    with pytest.raises(EvidenceError, match="could not encode"):
+        EvidenceStore(tmp_path).save(image(), kind=EvidenceKind.INCIDENT)
+
+
+def test_save_removes_temporary_file_when_atomic_replace_fails(tmp_path, monkeypatch) -> None:
+    import mt5_human_engineering_core.evidence as evidence_module
+
+    store = EvidenceStore(tmp_path)
+
+    def fail_replace(source, target) -> None:
+        raise OSError("disk rename failed")
+
+    monkeypatch.setattr(evidence_module.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="rename failed"):
+        store.save(image(), kind=EvidenceKind.INCIDENT)
+    assert list((tmp_path / "evidence").glob("*.tmp")) == []
+
+
+def test_read_detects_digest_mismatch_and_missing_file(tmp_path) -> None:
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.INCIDENT, captured_at=1.0)
+    path = tmp_path / record.relative_path
+    payload = path.read_bytes()
+    path.write_bytes(payload[:-1] + bytes([payload[-1] ^ 1]))
+    with pytest.raises(EvidenceError, match="SHA-256"):
+        store.read(record.evidence_id)
+    path.unlink()
+    with pytest.raises(EvidenceError, match="unavailable"):
+        store.read(record.evidence_id)
+
+
+def test_read_rejects_undecodable_payload(tmp_path, monkeypatch) -> None:
+    import mt5_human_engineering_core.evidence as evidence_module
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.INCIDENT, captured_at=1.0)
+    monkeypatch.setattr(evidence_module.cv2, "imdecode", lambda *_: None)
+    with pytest.raises(EvidenceError, match="cannot be decoded"):
+        store.read(record.evidence_id)
+
+
+def test_missing_record_pin_and_link_fail_closed(tmp_path) -> None:
+    store = EvidenceStore(tmp_path)
+    with pytest.raises(KeyError):
+        store.get_record("missing")
+    with pytest.raises(KeyError):
+        store.pin("missing")
+    with pytest.raises(KeyError):
+        store.link("missing", owner_type="report", owner_id="r1")
+    for owner_type, owner_id in (("", "r1"), ("report", " ")):
+        with pytest.raises(ValueError, match="non-empty"):
+            store.link("missing", owner_type=owner_type, owner_id=owner_id)
+
+
+def test_link_is_idempotent_and_unlink_is_safe_for_missing_owner(tmp_path) -> None:
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
+    store.link(record.evidence_id, owner_type="report", owner_id="r1")
+    store.link(record.evidence_id, owner_type="report", owner_id="r1")
+    store.unlink(record.evidence_id, owner_type="report", owner_id="absent")
+    assert store.cleanup_expired(max_age_seconds=1.0, now=10.0).candidate_ids == ()
+
+
+def test_cleanup_rejects_invalid_now_and_age_types(tmp_path) -> None:
+    store = EvidenceStore(tmp_path)
+    with pytest.raises(ValueError, match="max_age_seconds"):
+        store.cleanup_expired(max_age_seconds=True)
+    with pytest.raises(ValueError, match="captured_at"):
+        store.cleanup_expired(max_age_seconds=1.0, now=float("nan"))
+
+
+def test_cleanup_rolls_back_deleting_state_when_rename_fails(tmp_path, monkeypatch) -> None:
+    import mt5_human_engineering_core.evidence as evidence_module
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
+
+    def fail_replace(source, target) -> None:
+        raise OSError("rename failed")
+
+    monkeypatch.setattr(evidence_module.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="rename failed"):
+        store.cleanup_expired(max_age_seconds=1.0, now=10.0, dry_run=False)
+    assert store.get_record(record.evidence_id).evidence_id == record.evidence_id
+    assert (tmp_path / record.relative_path).exists()
+
+
+def test_startup_restores_deleting_row_when_source_file_survives(tmp_path) -> None:
+    import sqlite3
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
+    with sqlite3.connect(tmp_path / "evidence.sqlite3") as connection:
+        connection.execute(
+            "UPDATE evidence SET state = 'deleting' WHERE evidence_id = ?",
+            (record.evidence_id,),
+        )
+    recovered = EvidenceStore(tmp_path)
+    assert recovered.get_record(record.evidence_id).evidence_id == record.evidence_id
+
+
+def test_startup_fails_when_deleting_record_has_no_file(tmp_path) -> None:
+    import sqlite3
+
+    store = EvidenceStore(tmp_path)
+    record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=1.0)
+    (tmp_path / record.relative_path).unlink()
+    with sqlite3.connect(tmp_path / "evidence.sqlite3") as connection:
+        connection.execute(
+            "UPDATE evidence SET state = 'deleting' WHERE evidence_id = ?",
+            (record.evidence_id,),
+        )
+    with pytest.raises(EvidenceError, match="neither source nor trash"):
+        EvidenceStore(tmp_path)
