@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from math import isfinite
 from threading import RLock
-from typing import Protocol, cast
+from typing import Literal, Protocol, cast
 
 import cv2
 import numpy as np
@@ -161,7 +161,7 @@ class DXcamCapture:
         ):
             raise ValueError("max_buffer_len must be at least 2")
         if camera_factory is None:
-            import dxcam
+            import dxcam  # type: ignore[import-untyped]
 
             camera_factory = cast(CameraFactory, dxcam.create)
 
@@ -238,6 +238,6 @@ class DXcamCapture:
         self.start()
         return self
 
-    def __exit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> Literal[False]:
         self.release()
         return False
