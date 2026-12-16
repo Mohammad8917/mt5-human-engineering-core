@@ -33,6 +33,7 @@ dev = [
   "mypy>=1.13",
   "pip-audit>=2.7",
   "pytest>=8.3",
+  "pytest-cov>=6.0",
   "ruff>=0.9",
 ]
 
@@ -55,3 +56,11 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 python_version = "3.11"
 strict = true
 files = ["src"]
+
+[tool.coverage.run]
+branch = true
+source = ["mt5_human_engineering_core"]
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true

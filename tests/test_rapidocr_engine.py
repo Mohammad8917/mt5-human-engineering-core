@@ -108,3 +108,87 @@ def test_rejects_non_finite_bounding_boxes() -> None:
 
     with pytest.raises(OCREngineError, match="non-finite"):
         RapidOCREngine(backend=backend).recognize(_image())
+
+
+def _backend_result(
+    *,
+    boxes: object = None,
+    texts: object = None,
+    scores: object = None,
+    elapsed: object = 0.01,
+) -> SimpleNamespace:
+    return SimpleNamespace(boxes=boxes, txts=texts, scores=scores, elapse=elapsed)
+
+
+def test_backend_exception_is_wrapped_and_chained() -> None:
+    class BrokenBackend:
+        def __call__(self, image: np.ndarray) -> object:
+            raise RuntimeError("model unavailable")
+
+    with pytest.raises(OCREngineError, match="inference failed") as error:
+        RapidOCREngine(backend=BrokenBackend()).recognize(_image())
+    assert isinstance(error.value.__cause__, RuntimeError)
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        _backend_result(boxes=np.zeros((1, 4, 2)), texts=None, scores=()),
+        _backend_result(boxes=None, texts=("XAUUSD",), scores=(0.9,)),
+        _backend_result(boxes=np.zeros((1, 4, 2)), texts="XAUUSD", scores=(0.9,)),
+        _backend_result(boxes=np.zeros((1, 4, 2)), texts=("XAUUSD",), scores="0.9"),
+    ],
+)
+def test_rejects_incomplete_or_non_sequence_ocr_output(result: SimpleNamespace) -> None:
+    with pytest.raises(OCREngineError):
+        RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
+
+
+@pytest.mark.parametrize(
+    ("boxes", "texts", "scores", "message"),
+    [
+        ("not numeric", ("X",), (0.9,), "invalid bounding boxes"),
+        (np.zeros((1, 4, 2)), ("X", "Y"), (0.9, 0.8), "shape"),
+        (np.zeros((1, 4, 2)), ("X",), (0.9, 0.8), "counts"),
+        (np.zeros((1, 3, 2)), ("X",), (0.9,), "shape"),
+        (np.zeros((1, 4, 2)), (7,), (0.9,), "strings"),
+    ],
+)
+def test_rejects_malformed_ocr_regions(
+    boxes: object, texts: object, scores: object, message: str
+) -> None:
+    result = _backend_result(boxes=boxes, texts=texts, scores=scores)
+    with pytest.raises(OCREngineError, match=message):
+        RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
+
+
+def test_blank_text_is_discarded_without_losing_valid_regions() -> None:
+    boxes = np.zeros((2, 4, 2), dtype=np.float64)
+    result = _backend_result(boxes=boxes, texts=("  ", " EURUSD "), scores=(None, 0.95))
+    observation = RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
+    assert [region.text for region in observation.regions] == ["EURUSD"]
+
+
+@pytest.mark.parametrize("score", ["bad", float("nan"), -0.01])
+def test_rejects_invalid_confidence_values(score: object) -> None:
+    result = _backend_result(boxes=np.zeros((1, 4, 2)), texts=("EURUSD",), scores=(score,))
+    with pytest.raises(OCREngineError, match="confidence"):
+        RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
+
+
+def test_missing_elapsed_uses_measured_duration() -> None:
+    result = _backend_result(boxes=None, texts=None, scores=None, elapsed=None)
+    observation = RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
+    assert observation.elapsed_seconds >= 0.0
+
+
+@pytest.mark.parametrize("elapsed", ["invalid", float("nan"), -0.1])
+def test_rejects_invalid_backend_elapsed_time(elapsed: object) -> None:
+    result = _backend_result(boxes=None, texts=None, scores=None, elapsed=elapsed)
+    with pytest.raises(OCREngineError, match="elapsed"):
+        RapidOCREngine(backend=_StubBackend(result)).recognize(_image())
+
+
+def test_rejects_non_array_image_type() -> None:
+    with pytest.raises(TypeError, match="NumPy ndarray"):
+        RapidOCREngine(backend=_StubBackend(object())).recognize("not an ndarray")  # type: ignore[arg-type]
