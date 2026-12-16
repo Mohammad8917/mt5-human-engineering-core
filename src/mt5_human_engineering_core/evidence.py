@@ -229,21 +229,32 @@ class EvidenceStore:
         )
 
     def read(self, evidence_id: str) -> np.ndarray:
-        """Read and verify a stored PNG; integrity mismatch fails closed."""
-        record = self.get_record(evidence_id)
-        path = self._record_path(record.evidence_id, record.relative_path)
-        try:
-            payload = path.read_bytes()
-        except OSError as exc:
-            raise EvidenceError(f"evidence file is unavailable: {evidence_id}") from exc
-        if len(payload) != record.size_bytes:
-            raise EvidenceError(f"evidence size mismatch: {evidence_id}")
-        if hashlib.sha256(payload).hexdigest() != record.sha256:
-            raise EvidenceError(f"evidence SHA-256 mismatch: {evidence_id}")
-        decoded = cv2.imdecode(np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if decoded is None:
-            raise EvidenceError(f"evidence image cannot be decoded: {evidence_id}")
-        return decoded
+        """Read and verify evidence while excluding concurrent cleanup writers."""
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM evidence WHERE evidence_id = ? AND state = 'active'",
+                (evidence_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(evidence_id)
+            path = self._record_path(row["evidence_id"], row["relative_path"])
+            try:
+                payload = path.read_bytes()
+            except OSError as exc:
+                raise EvidenceError(
+                    f"evidence file is unavailable: {evidence_id}"
+                ) from exc
+            if len(payload) != row["size_bytes"]:
+                raise EvidenceError(f"evidence size mismatch: {evidence_id}")
+            if hashlib.sha256(payload).hexdigest() != row["sha256"]:
+                raise EvidenceError(f"evidence SHA-256 mismatch: {evidence_id}")
+            decoded = cv2.imdecode(
+                np.frombuffer(payload, dtype=np.uint8), cv2.IMREAD_COLOR
+            )
+            if decoded is None:
+                raise EvidenceError(f"evidence image cannot be decoded: {evidence_id}")
+            return decoded
 
     def pin(self, evidence_id: str) -> None:
         with self._lock, self._connection() as connection:
@@ -259,6 +270,9 @@ class EvidenceStore:
         if not owner_type.strip() or not owner_id.strip():
             raise ValueError("owner_type and owner_id must be non-empty")
         with self._lock, self._connection() as connection:
+            # Acquire the SQLite write reservation before checking state. This
+            # serializes link creation against cleanup across store instances.
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT state FROM evidence WHERE evidence_id = ?", (evidence_id,)
             ).fetchone()
