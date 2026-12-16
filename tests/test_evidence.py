@@ -182,6 +182,6 @@ def test_link_is_serialized_against_cleanup_across_store_instances(tmp_path) -> 
     finally:
         connection.close()
 
-    assert first.cleanup_expired(
-        max_age_seconds=50.0, now=100.0, dry_run=True
-    ).candidate_ids == (record.evidence_id,)
+    assert first.cleanup_expired(max_age_seconds=50.0, now=100.0, dry_run=True).candidate_ids == (
+        record.evidence_id,
+    )
