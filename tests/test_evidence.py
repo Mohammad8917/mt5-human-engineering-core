@@ -182,6 +182,18 @@ def test_link_is_serialized_against_cleanup_across_store_instances(tmp_path) -> 
     finally:
         connection.close()
 
-    assert first.cleanup_expired(max_age_seconds=50.0, now=100.0, dry_run=True).candidate_ids == (
-        record.evidence_id,
-    )
+    connection = sqlite3.connect(tmp_path / "evidence.sqlite3")
+    try:
+        row = connection.execute(
+            "SELECT state FROM evidence WHERE evidence_id = ?",
+            (record.evidence_id,),
+        ).fetchone()
+        links = connection.execute(
+            "SELECT COUNT(*) FROM evidence_links WHERE evidence_id = ?",
+            (record.evidence_id,),
+        ).fetchone()
+    finally:
+        connection.close()
+
+    assert row == ("deleting",)
+    assert links == (0,)
