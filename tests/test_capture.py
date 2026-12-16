@@ -238,3 +238,20 @@ def test_dxcam_context_manager_starts_and_releases_camera() -> None:
     assert camera.released
     with pytest.raises(CaptureError, match="released"):
         source.read()
+
+
+def test_dxcam_uses_default_factory_when_none_is_injected(monkeypatch) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    camera = FakeCamera()
+    calls: list[dict[str, Any]] = []
+
+    def create(**kwargs: Any) -> FakeCamera:
+        calls.append(kwargs)
+        return camera
+
+    monkeypatch.setitem(sys.modules, "dxcam", SimpleNamespace(create=create))
+    source = DXcamCapture()
+    assert calls == [{"output_color": "BGR", "max_buffer_len": 8}]
+    source.release()
