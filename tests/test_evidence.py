@@ -82,14 +82,12 @@ def test_link_prevents_cleanup_until_explicitly_unlinked(tmp_path) -> None:
     record = store.save(image(), kind=EvidenceKind.TEMPORARY, captured_at=10.0)
     store.link(record.evidence_id, owner_type="operation", owner_id="op-1")
 
-    assert store.cleanup_expired(
-        max_age_seconds=50.0, now=100.0
-    ).candidate_ids == ()
+    assert store.cleanup_expired(max_age_seconds=50.0, now=100.0).candidate_ids == ()
 
     store.unlink(record.evidence_id, owner_type="operation", owner_id="op-1")
-    assert store.cleanup_expired(
-        max_age_seconds=50.0, now=100.0
-    ).candidate_ids == (record.evidence_id,)
+    assert store.cleanup_expired(max_age_seconds=50.0, now=100.0).candidate_ids == (
+        record.evidence_id,
+    )
 
 
 @pytest.mark.parametrize("age", [0.0, -1.0, float("inf"), float("nan")])
