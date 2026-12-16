@@ -63,9 +63,7 @@ def test_rejects_invalid_image_contract(image: np.ndarray, message: str) -> None
 
 
 def test_empty_detection_is_a_valid_empty_observation() -> None:
-    backend = _StubBackend(
-        SimpleNamespace(boxes=None, txts=None, scores=None, elapse=0.0)
-    )
+    backend = _StubBackend(SimpleNamespace(boxes=None, txts=None, scores=None, elapse=0.0))
 
     observation = RapidOCREngine(backend=backend).recognize(_image())
 
