@@ -216,7 +216,9 @@ def test_save_rejects_invalid_image_shape(invalid: np.ndarray, tmp_path) -> None
 def test_save_rejects_invalid_capture_timestamp(tmp_path, captured_at: object) -> None:
     with pytest.raises(ValueError, match="captured_at"):
         EvidenceStore(tmp_path).save(
-            image(), kind=EvidenceKind.INCIDENT, captured_at=captured_at  # type: ignore[arg-type]
+            image(),
+            kind=EvidenceKind.INCIDENT,
+            captured_at=captured_at,  # type: ignore[arg-type]
         )
 
 
